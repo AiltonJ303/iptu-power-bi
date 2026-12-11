@@ -1,0 +1,62 @@
+// =============================================================================
+// 03 · Company-paid (GS) vs tenant-paid (Locatário)
+// -----------------------------------------------------------------------------
+// GS = properties whose tax is paid by the group itself: everything EXCEPT
+// SITUAÇÃO = "ALUGADO PARA TERCEIROS" (rented to third parties, the tenant pays).
+// Properties under appeal or irregular still count as GS.
+//
+// KEEPFILTERS keeps the user's own filters (city, status...) and adds this one
+// on top, instead of replacing them.
+//
+// Validation used during development, in any filter context:
+//     [Valor Lançado (GS)] + [Valor Lançado (Locatário)] = [Valor Lançado]
+// If it holds, no property was left out or counted twice. Totals matched the
+// source spreadsheet to the cent.
+// =============================================================================
+
+Valor Lançado (GS) =
+CALCULATE(
+    [Valor Lançado],
+    KEEPFILTERS( DIM_IMOVEL[SITUAÇÃO] <> "ALUGADO PARA TERCEIROS" )
+)
+
+Pago (GS) =
+CALCULATE(
+    [Pago],
+    KEEPFILTERS( DIM_IMOVEL[SITUAÇÃO] <> "ALUGADO PARA TERCEIROS" )
+)
+
+Impugnado (GS) =
+CALCULATE(
+    [Impugnado],
+    KEEPFILTERS( DIM_IMOVEL[SITUAÇÃO] <> "ALUGADO PARA TERCEIROS" )
+)
+
+Valor Lançado (Locatário) =
+CALCULATE(
+    [Valor Lançado],
+    KEEPFILTERS( DIM_IMOVEL[SITUAÇÃO] = "ALUGADO PARA TERCEIROS" )
+)
+
+Pago (Locatário) =
+CALCULATE(
+    [Pago],
+    KEEPFILTERS( DIM_IMOVEL[SITUAÇÃO] = "ALUGADO PARA TERCEIROS" )
+)
+
+Desconto (GS) =
+[Valor Lançado (GS)] - [Pago (GS)]
+
+% Desconto (GS) =
+DIVIDE( [Desconto (GS)], [Valor Lançado (GS)], 0 )
+
+% Desconto (Locatário) =
+DIVIDE(
+    [Valor Lançado (Locatário)] - [Pago (Locatário)],
+    [Valor Lançado (Locatário)]
+)
+
+// Grand total paid (GS + tenant). The youth-apprentice discount is NOT money
+// paid, so it is subtracted here, only in its own year (see 10_youth_discount.dax).
+Total Geral Pago =
+[Pago (GS)] + [Pago (Locatário)] - [Desconto Jovem Aprendiz]

@@ -1,0 +1,34 @@
+// =============================================================================
+// 09 · Youth apprentice discount (FATO_DESCONTO_JOVEM) — page "Programa Jovem do Bem"
+// -----------------------------------------------------------------------------
+// discount per month = apprentices hired × 1/4 of the previous year's minimum wage
+// FATO_DESCONTO_JOVEM has NO relationship with the rest of the model.
+// =============================================================================
+
+// TREATAS "lends" the years filtered in FATO_IPTU to FATO_DESCONTO_JOVEM[ANO],
+// as if there were a relationship, only inside this measure.
+Desconto Jovem Aprendiz =
+CALCULATE(
+    SUM(FATO_DESCONTO_JOVEM[VALOR]),
+    TREATAS(VALUES(FATO_IPTU[ANO]), FATO_DESCONTO_JOVEM[ANO])
+)
+
+// Matrix measures (year > month)
+Desconto Jovem =
+SUM ( FATO_DESCONTO_JOVEM[VALOR] )
+
+Jovens Contratados =
+SUM ( FATO_DESCONTO_JOVEM[CONTRATADOS] )
+
+Meses com Desconto =
+CALCULATE (
+    DISTINCTCOUNT ( FATO_DESCONTO_JOVEM[MÊS] ),
+    FATO_DESCONTO_JOVEM[VALOR] > 0
+)
+
+// Only shown at month level: summing a wage over 12 months would make no sense
+1/4 Sal. Mínimo (ano anterior) =
+IF (
+     ISINSCOPE ( FATO_DESCONTO_JOVEM[MÊS] ),
+     MAX ( FATO_DESCONTO_JOVEM[SAL_1_4] )
+)

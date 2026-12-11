@@ -1,0 +1,69 @@
+// =============================================================================
+// 01 · Calculated tables and columns
+// =============================================================================
+
+// -----------------------------------------------------------------------------
+// DIM_ANO  (calculated table · year dimension)
+// One row per year. Range 2017-2035, so future years already exist in slicers.
+// Related one-to-many to FATO_IPTU[ANO], FATO_GUIA[ANO] and FATO_TAXA_OCUPACAO[ANO].
+// (The production table also has two helper columns for the slicer of the slips
+//  page, 'ANO RELATIVO' and 'ANO NA LISTA DE GUIAS' — see docs/data-model.md.)
+// -----------------------------------------------------------------------------
+DIM_ANO =
+SELECTCOLUMNS(
+    GENERATESERIES( 2017, 2035, 1 ),
+    "ANO", [Value]
+)
+
+
+// -----------------------------------------------------------------------------
+// DIM_ANO_COMPARACAO  (calculated table · DISCONNECTED on purpose)
+// Feeds a slicer that lets the user pick years by hand for the comparison chart.
+// It has no relationship: the measures in 08_year_axis_filters.dax read it.
+// Years come from the fact table, so a new year appears by itself.
+// -----------------------------------------------------------------------------
+DIM_ANO_COMPARACAO =
+FILTER(
+    DISTINCT(
+        SELECTCOLUMNS(
+            FATO_IPTU,
+            "ANO", FATO_IPTU[ANO]
+        )
+    ),
+    [ANO] >= 2025
+)
+
+
+// -----------------------------------------------------------------------------
+// FATO_GUIA[STATUS_GUIA]  (calculated column)
+// Status of each tax slip, checked in this order. Uses TODAY(), so it is
+// recalculated at every scheduled refresh (the dataset refreshes daily).
+// -----------------------------------------------------------------------------
+STATUS_GUIA =
+VAR DataHoje = TODAY()
+VAR DataVencimento = FATO_GUIA[DATA VENCIMENTO]
+VAR DataPagamento = FATO_GUIA[DATA PAGAMENTO]
+
+VAR JaPago =
+    NOT ISBLANK(DataPagamento) && DataPagamento <= DataHoje
+
+VAR PagamentoProgramado =
+    NOT ISBLANK(DataPagamento) && DataPagamento > DataHoje
+
+RETURN
+    SWITCH(
+        TRUE(),
+        ISBLANK(DataVencimento) && ISBLANK(DataPagamento),
+            "AGUARDANDO LIBERAÇÃO",          // slip not released yet
+        JaPago,
+            "PAGA",                          // paid
+        PagamentoProgramado,
+            "PAGAMENTO PROGRAMADO",          // payment scheduled for a future date
+        DataVencimento < DataHoje,
+            "VENCIDA",                       // overdue
+        DataVencimento = DataHoje,
+            "VENCE HOJE",                    // due today
+        DataVencimento > DataHoje,
+            "A VENCER",                      // not due yet
+        "SEM CLASSIFICAÇÃO"
+    )

@@ -1,0 +1,103 @@
+// =============================================================================
+// 08 · Occupancy fee (FATO_TAXA_OCUPACAO) — page "Taxa de ocupação"
+// -----------------------------------------------------------------------------
+// RIP = Registro Imobiliário Patrimonial, the federal registry number of a
+// property built on federal land.
+// =============================================================================
+
+Valor Pago Taxa de ocupação =
+SUM ( FATO_TAXA_OCUPACAO[VR_PAGO] )
+
+Total de RIPs =
+CALCULATE (
+    DISTINCTCOUNT ( FATO_TAXA_OCUPACAO[NÚMERO RIP] ),
+    FATO_TAXA_OCUPACAO[NÚMERO RIP] <> BLANK ()
+)
+
+// Same previous-year pattern as 04_year_over_year.dax
+Valor Pago Ano Anterior =
+VAR AnoSelecionado =
+    SELECTEDVALUE ( DIM_ANO[ANO] )
+RETURN
+    IF (
+         ISBLANK ( AnoSelecionado ),
+         BLANK (),
+         CALCULATE (
+             [Valor Pago Taxa de ocupação],
+             FILTER (
+                 ALL ( DIM_ANO[ANO] ),
+                 DIM_ANO[ANO] = AnoSelecionado - 1
+             )
+         )
+    )
+
+Variação R$ =
+VAR ValorAtual = [Valor Pago Taxa de ocupação]
+VAR ValorAnterior = [Valor Pago Ano Anterior]
+RETURN
+    IF (
+         ISBLANK ( ValorAnterior ),
+         BLANK (),
+         ValorAtual - ValorAnterior
+    )
+
+Variação % =
+DIVIDE (
+    [Variação R$],
+    [Valor Pago Ano Anterior]
+)
+
+// Text under the card, e.g. "▲ 6.3% | 2026 vs. 2025"
+Status da Variação =
+VAR Percentual = [Variação %]
+VAR AnoAtual = SELECTEDVALUE ( DIM_ANO[ANO] )
+VAR AnoAnterior = AnoAtual - 1
+RETURN
+    SWITCH (
+        TRUE (),
+        ISBLANK ( AnoAtual ), "—",
+        ISBLANK ( Percentual ),
+             "Sem histórico | "
+                 & AnoAtual & " vs. " & AnoAnterior,
+        Percentual < 0,
+             "▼ " & FORMAT ( ABS ( Percentual ), "0.0%" )
+                 & " | " & AnoAtual & " vs. " & AnoAnterior,
+        "▲ " & FORMAT ( Percentual, "0.0%" )
+             & " | " & AnoAtual & " vs. " & AnoAnterior
+    )
+
+// Lower fee = green · up to +10% = amber · above +10% = red
+Cor da Variação =
+VAR Percentual = [Variação %]
+RETURN
+    SWITCH (
+        TRUE (),
+        ISBLANK ( Percentual ), "#94A3B8",
+        Percentual < 0, "#2ED6A1",
+        Percentual <= 0.10, "#FFB547",
+        "#FF5C5C"
+    )
+
+Maior Valor por RIP =
+MAXX (
+    VALUES ( FATO_TAXA_OCUPACAO[NÚMERO RIP] ),
+    CALCULATE ( [Valor Pago Taxa de ocupação] )
+)
+
+RIP do Maior Valor =
+VAR RankingRIP =
+    TOPN (
+        1,
+        ADDCOLUMNS (
+            VALUES ( FATO_TAXA_OCUPACAO[NÚMERO RIP] ),
+            "@ValorPago", CALCULATE ( [Valor Pago Taxa de ocupação] )
+        ),
+        [@ValorPago], DESC,
+        FATO_TAXA_OCUPACAO[NÚMERO RIP], ASC
+    )
+RETURN
+    CONCATENATEX (
+        RankingRIP,
+        "RIP " & FATO_TAXA_OCUPACAO[NÚMERO RIP],
+        ""
+    )

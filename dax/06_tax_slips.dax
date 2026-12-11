@@ -1,0 +1,145 @@
+// =============================================================================
+// 06 · Tax slips and due dates (FATO_GUIA) — page "Controle de Guias e Vencimentos"
+// -----------------------------------------------------------------------------
+// "Guias" here = distinct properties (DISTINCTCOUNT of the cadastral index),
+// one slip per property per year.
+// =============================================================================
+
+Total de Guias (GS) =
+CALCULATE(
+    DISTINCTCOUNT(FATO_GUIA[ÍNDICE CADASTRAL]),
+    KEEPFILTERS(
+        DIM_IMOVEL[SITUAÇÃO] <> "ALUGADO PARA TERCEIROS"
+    )
+)
+
+// Paid by the group: same rule as above (only tenants are excluded),
+// so properties under appeal that the group paid also count as paid.
+Total de Guias (Paga pelo GS) =
+CALCULATE(
+    DISTINCTCOUNT(FATO_GUIA[ÍNDICE CADASTRAL]),
+    KEEPFILTERS(
+        DIM_IMOVEL[SITUAÇÃO] <> "ALUGADO PARA TERCEIROS"
+    ),
+    KEEPFILTERS(NOT ISBLANK(FATO_GUIA[DATA PAGAMENTO]))
+)
+
+Total de Guias (Locatário) =
+CALCULATE(
+    DISTINCTCOUNT(FATO_GUIA[ÍNDICE CADASTRAL]),
+    KEEPFILTERS(DIM_IMOVEL[SITUAÇÃO] = "ALUGADO PARA TERCEIROS")
+)
+
+Total Geral de Guias =
+[Total de Guias (GS)] + [Total de Guias (Locatário)]
+
+// Uses the property status, not the appealed amount
+Total de Guias Impugnadas =
+CALCULATE(
+    DISTINCTCOUNT(FATO_GUIA[ÍNDICE CADASTRAL]),
+    KEEPFILTERS(DIM_IMOVEL[SITUAÇÃO] = "IMPUGNADO")
+)
+
+// Due = due date today or later AND no payment date
+Total de Guias a Vencer =
+VAR DataHoje = TODAY()
+RETURN
+    COALESCE(
+        CALCULATE(
+            DISTINCTCOUNT(FATO_GUIA[ÍNDICE CADASTRAL]),
+            FILTER(
+                FATO_GUIA,
+                NOT ISBLANK(FATO_GUIA[DATA VENCIMENTO])
+                    && FATO_GUIA[DATA VENCIMENTO] >= DataHoje
+                    && ISBLANK(FATO_GUIA[DATA PAGAMENTO])
+            )
+        ),
+        0
+    )
+
+Percentual Pago Guias =
+COALESCE(
+    DIVIDE(
+        SUM(FATO_GUIA[VALOR PAGO]),
+        SUM(FATO_GUIA[VALOR INTEGRAL])
+    ),
+    0
+)
+
+Valor Total a Vencer =
+VAR DataHoje = TODAY()
+RETURN
+    COALESCE(
+        CALCULATE(
+            SUM(FATO_GUIA[VALOR INTEGRAL]),
+            FILTER(
+                FATO_GUIA,
+                NOT ISBLANK(FATO_GUIA[DATA VENCIMENTO])
+                    && FATO_GUIA[DATA VENCIMENTO] >= DataHoje
+                    && ISBLANK(FATO_GUIA[DATA PAGAMENTO])
+            )
+        ),
+        0
+    )
+
+// ---------- Estimated amount of slips that are still open
+// The current year's slip often has no amount yet. The estimate uses what the
+// group paid for the same property in the previous year.
+//   closed year          -> amount paid in that same year
+//   current/future year  -> amount paid in the previous year × Reajuste
+// Reajuste = 1 means "no adjustment" (change it to e.g. 1.05 for +5%).
+Valor Estimado (Base Ano Anterior) =
+VAR Reajuste    = 1
+VAR AnoAtual    = YEAR( TODAY() )
+VAR AnoLinha    = MAX( FATO_GUIA[ANO] )
+VAR IndiceLinha = MAX( FATO_GUIA[ÍNDICE CADASTRAL] )
+VAR AnoDaBusca = IF( AnoLinha < AnoAtual, AnoLinha, AnoLinha - 1 )
+VAR ValorPago =
+    CALCULATE(
+        [Pago (GS)],
+        REMOVEFILTERS(),
+        DIM_IMOVEL[ÍNDICE CADASTRAL] = IndiceLinha,
+        DIM_ANO[ANO] = AnoDaBusca
+    )
+RETURN
+    IF(
+        AnoLinha < AnoAtual,
+        ValorPago,
+        ValorPago * Reajuste
+    )
+
+// Iterates property by property so the estimate is right in the total row too
+Valor Estimado Total =
+SUMX(
+    VALUES( FATO_GUIA[ÍNDICE CADASTRAL] ),
+    [Valor Estimado (Base Ano Anterior)]
+)
+
+Valor Total a Vencer (Estimado) =
+VAR DataHoje = TODAY()
+RETURN
+    COALESCE(
+        CALCULATE(
+            [Valor Estimado Total],
+            FILTER(
+                FATO_GUIA,
+                NOT ISBLANK(FATO_GUIA[DATA VENCIMENTO])
+                    && FATO_GUIA[DATA VENCIMENTO] >= DataHoje
+                    && ISBLANK(FATO_GUIA[DATA PAGAMENTO])
+            )
+        ),
+        0
+    )
+
+// ---------- Visual filter for the "Guias A Vencer" table (set to = 1)
+// Shows slips from closed years, or slips still pending (A VENCER / VENCIDA).
+// A paid slip leaves the list by itself as soon as the payment date is filled in.
+Mostrar na Lista de Guias =
+VAR AnoAtual = YEAR( TODAY() )
+VAR AnoLinha = MAX( FATO_GUIA[ANO] )
+VAR StatusGuia = SELECTEDVALUE( FATO_GUIA[STATUS_GUIA] )
+VAR TemGuia = NOT ISBLANK( AnoLinha )
+VAR AnoFechado = AnoLinha < AnoAtual
+VAR Pendente = StatusGuia = "A VENCER" || StatusGuia = "VENCIDA"
+RETURN
+IF( TemGuia && ( AnoFechado || Pendente ), 1, 0 )

@@ -1,0 +1,93 @@
+// =============================================================================
+// 02 · Base amounts (FATO_IPTU filtered by DIM_TIPO_VALOR)
+// -----------------------------------------------------------------------------
+// FATO_IPTU is in long format (one VALOR column + TIPO_VALOR), so every amount
+// is the same SUM with a different value type. These are the building blocks
+// every other measure reuses.
+//   VR INTEGRAL  = assessed tax (full amount on the slip)
+//   VR PAGO      = amount actually paid
+//   VR IMPUGNADO = amount under administrative appeal
+// =============================================================================
+
+Integral =
+CALCULATE(
+    SUM(FATO_IPTU[VALOR]),
+    DIM_TIPO_VALOR[TIPO_VALOR] = "VR INTEGRAL"
+)
+
+Pago =
+COALESCE(
+    CALCULATE(
+        SUM(FATO_IPTU[VALOR]),
+        DIM_TIPO_VALOR[TIPO_VALOR] = "VR PAGO"
+    ),
+    0
+)
+
+Impugnado =
+CALCULATE(
+    SUM(FATO_IPTU[VALOR]),
+    DIM_TIPO_VALOR[TIPO_VALOR] = "VR IMPUGNADO"
+)
+
+// Card-friendly versions: show 0 instead of blank
+Valor Lançado =
+COALESCE(
+    [Integral],
+    0
+)
+
+Valor Integral =
+COALESCE(
+    [Integral],
+    0
+)
+
+Valor Pago =
+COALESCE(
+    [Pago],
+    0
+)
+
+Valor Impugnado =
+COALESCE(
+    [Impugnado],
+    0
+)
+
+// Discount = what was assessed but not paid (e.g. single-payment discount)
+Valor do Desconto =
+COALESCE(
+    [Valor Integral] - [Valor Pago],
+    0
+)
+
+% do Desconto =
+COALESCE(
+    DIVIDE(
+        [Valor do Desconto],
+        [Valor Integral]
+    ),
+    0
+)
+
+% Pago =
+DIVIDE(
+    [Pago],
+    [Integral],
+    0
+)
+
+% Impugnado =
+DIVIDE(
+    [Impugnado],
+    [Integral],
+    0
+)
+
+% Desembolso sobre o Integral =
+DIVIDE(
+    [Pago],
+    [Integral],
+    0
+)

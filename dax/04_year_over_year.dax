@@ -1,0 +1,224 @@
+// =============================================================================
+// 04 · Year over year: previous year, differences, arrow texts and colors
+// -----------------------------------------------------------------------------
+// Pattern: take the selected year, remove the year filter with ALL(DIM_ANO) and
+// apply "year - 1". Returns blank when more than one year is selected.
+// The "Cor ..." measures return hex colors used in conditional formatting.
+// =============================================================================
+
+// ---------- Paid
+Total Pago Ano Anterior =
+VAR AnoSelecionado =
+    SELECTEDVALUE(DIM_ANO[ANO])
+RETURN
+CALCULATE(
+    [Pago],
+    FILTER(
+        ALL(DIM_ANO),
+        DIM_ANO[ANO] = AnoSelecionado - 1
+    )
+)
+
+Diferença Pago =
+VAR AnoAnterior = [Total Pago Ano Anterior]
+RETURN
+IF(
+    ISBLANK(AnoAnterior),
+    BLANK(),
+    [Pago] - AnoAnterior
+)
+
+Diferença Pago % =
+VAR AnoAnterior = [Total Pago Ano Anterior]
+RETURN
+IF(
+    ISBLANK(AnoAnterior),
+    BLANK(),
+    DIVIDE([Diferença Pago], AnoAnterior)
+)
+
+// ---------- Assessed
+Total Integral Ano Anterior =
+VAR AnoSelecionado =
+    SELECTEDVALUE(DIM_ANO[ANO])
+RETURN
+CALCULATE(
+    [Integral],
+    FILTER(
+        ALL(DIM_ANO),
+        DIM_ANO[ANO] = AnoSelecionado - 1
+    )
+)
+
+Diferença Integral =
+[Integral] - [Total Integral Ano Anterior]
+
+Diferença Integral % =
+DIVIDE(
+    [Diferença Integral],
+    [Total Integral Ano Anterior]
+)
+
+// ---------- Under appeal
+Total Impugnado Ano Anterior =
+VAR AnoSelecionado =
+    SELECTEDVALUE(DIM_ANO[ANO])
+RETURN
+CALCULATE(
+    [Impugnado],
+    FILTER(
+        ALL(DIM_ANO),
+        DIM_ANO[ANO] = AnoSelecionado - 1
+    )
+)
+
+Diferença Impugnado =
+[Impugnado] - [Total Impugnado Ano Anterior]
+
+Diferença Impugnado % =
+DIVIDE(
+    [Diferença Impugnado],
+    [Total Impugnado Ano Anterior]
+)
+
+// ---------- % paid, in percentage points (p.p.)
+% Pago Ano Anterior =
+VAR AnoSelecionado =
+    SELECTEDVALUE(DIM_ANO[ANO])
+RETURN
+CALCULATE(
+    [% Pago],
+    FILTER(
+        ALL(DIM_ANO),
+        DIM_ANO[ANO] = AnoSelecionado - 1
+    )
+)
+
+Variação % Pago p.p. =
+VAR AnoAnterior = [% Pago Ano Anterior]
+RETURN
+IF(
+    ISBLANK(AnoAnterior),
+    BLANK(),
+    [% Pago] - AnoAnterior
+)
+
+// ---------- Arrow texts for the cards ("a/a" = year over year)
+Resumo Variação Pago =
+VAR Variacao = [Diferença Pago %]
+RETURN
+SWITCH(
+    TRUE(),
+    ISBLANK(Variacao), "—",
+    Variacao > 0, "▲ " & FORMAT(Variacao, "0.0%") & " a/a",
+    Variacao < 0, "▼ " & FORMAT(ABS(Variacao), "0.0%") & " a/a",
+    "0,0% a/a"
+)
+
+Resumo Variação Lançado =
+VAR Variacao = [Diferença Integral %]
+RETURN
+SWITCH(
+    TRUE(),
+    ISBLANK(Variacao), "—",
+    Variacao > 0, "▲ " & FORMAT(Variacao, "0.0%") & " a/a",
+    Variacao < 0, "▼ " & FORMAT(ABS(Variacao), "0.0%") & " a/a",
+    "0,0% a/a"
+)
+
+Resumo Variação Impugnado =
+VAR Variacao = [Diferença Impugnado %]
+RETURN
+SWITCH(
+    TRUE(),
+    ISBLANK(Variacao), "—",
+    Variacao > 0, "▲ " & FORMAT(Variacao, "0.0%") & " a/a",
+    Variacao < 0, "▼ " & FORMAT(ABS(Variacao), "0.0%") & " a/a",
+    "0,0% a/a"
+)
+
+Resumo Variação % Pago =
+VAR Variacao = [Variação % Pago p.p.]
+VAR ValorPP = Variacao * 100
+RETURN
+SWITCH(
+    TRUE(),
+    ISBLANK(Variacao), "—",
+    Variacao > 0, "▲ " & FORMAT(ValorPP, "0.0") & " p.p.",
+    Variacao < 0, "▼ " & FORMAT(ABS(ValorPP), "0.0") & " p.p.",
+    "0,0 p.p."
+)
+
+// ---------- Colors for conditional formatting
+Cor Variação Pago =
+VAR Variacao = [Diferença Pago %]
+RETURN
+SWITCH(
+    TRUE(),
+    ISBLANK(Variacao), "#94A3B8",
+    Variacao > 0, "#22C55E",
+    Variacao < 0, "#F87171",
+    "#94A3B8"
+)
+
+// Inverted on purpose: MORE value under appeal is bad news (red)
+Cor Variação Impugnado =
+VAR Variacao = [Diferença Impugnado %]
+RETURN
+SWITCH(
+    TRUE(),
+    ISBLANK(Variacao), "#94A3B8",
+    Variacao > 0, "#F87171",
+    Variacao < 0, "#22C55E",
+    "#94A3B8"
+)
+
+// A higher assessed tax is a warning (yellow), not good or bad
+Cor Variação Integral =
+VAR Variacao = [Diferença Integral %]
+RETURN
+SWITCH(
+    TRUE(),
+    ISBLANK(Variacao), "#94A3B8",
+    Variacao > 0, "#FACC15",
+    Variacao < 0, "#F87171",
+    "#94A3B8"
+)
+
+Cor Variação % Pago =
+VAR Variacao = [Variação % Pago p.p.]
+RETURN
+SWITCH(
+    TRUE(),
+    ISBLANK(Variacao), "#94A3B8",
+    Variacao > 0, "#22C55E",
+    Variacao < 0, "#F87171",
+    "#94A3B8"
+)
+
+// ---------- Executive alert texts (bands)
+Alerta Executivo 1 =
+VAR Pago = [% Pago]
+RETURN
+SWITCH(
+    TRUE(),
+    Pago >= 0.9, " Nível elevado",
+    Pago >= 0.7, " Nível intermediário",
+    " Abaixo do ideal"
+)
+
+Alerta Executivo 2 =
+VAR PercentualImpugnado =
+    COALESCE(
+        [% Impugnado],
+        0
+    )
+RETURN
+    SWITCH(
+        TRUE(),
+        PercentualImpugnado >= 0.4,
+            " Alto volume de valores impugnados.",
+        PercentualImpugnado >= 0.2,
+            " Impugnações em nível relevante.",
+        " Impugnações sob controle."
+    )

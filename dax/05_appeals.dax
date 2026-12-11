@@ -1,0 +1,155 @@
+// =============================================================================
+// 05 · Appeals (impugnação): pending-issues summary, property history, notes
+// =============================================================================
+
+// ---------- Pending-issues summary
+// Properties with any value under appeal in the current filter
+Imóveis Impugnados =
+COUNTROWS(
+    FILTER(
+        VALUES(DIM_IMOVEL[ÍNDICE CADASTRAL]),
+        NOT ISBLANK(DIM_IMOVEL[ÍNDICE CADASTRAL])
+            && [Valor Impugnado] > 0
+    )
+)
+
+Maior Valor Impugnado =
+MAXX(
+    FILTER(
+        VALUES(DIM_IMOVEL[ÍNDICE CADASTRAL]),
+        NOT ISBLANK(DIM_IMOVEL[ÍNDICE CADASTRAL])
+            && [Valor Impugnado] > 0
+    ),
+    [Valor Impugnado]
+)
+
+// TOPN with a tie-breaker (ÍNDICE ASC) so ties never return 6 rows
+Valor Top 5 Impugnados =
+SUMX(
+    TOPN(
+        5,
+        FILTER(
+            VALUES(DIM_IMOVEL[ÍNDICE CADASTRAL]),
+            NOT ISBLANK(DIM_IMOVEL[ÍNDICE CADASTRAL])
+                && [Valor Impugnado] > 0
+        ),
+        [Valor Impugnado], DESC,
+        DIM_IMOVEL[ÍNDICE CADASTRAL], ASC
+    ),
+    [Valor Impugnado]
+)
+
+// How concentrated the appeals are: share of the top 5 properties
+Concentração Top 5 Impugnados =
+DIVIDE(
+    [Valor Top 5 Impugnados],
+    [Valor Impugnado],
+    0
+)
+
+Cidade com Maior Impugnação =
+VAR RankingCidades =
+    TOPN(
+        1,
+        FILTER(
+            VALUES(DIM_IMOVEL[CIDADE]),
+            NOT ISBLANK(DIM_IMOVEL[CIDADE])
+                && [Valor Impugnado] > 0
+        ),
+        [Valor Impugnado], DESC,
+        DIM_IMOVEL[CIDADE], ASC
+    )
+RETURN
+    COALESCE(
+        CONCATENATEX(
+            RankingCidades,
+            DIM_IMOVEL[CIDADE],
+            ""
+        ),
+        "—"
+    )
+
+Valor Cidade com Maior Impugnação =
+VAR RankingCidades =
+    TOPN(
+        1,
+        FILTER(
+            VALUES(DIM_IMOVEL[CIDADE]),
+            NOT ISBLANK(DIM_IMOVEL[CIDADE])
+                && [Valor Impugnado] > 0
+        ),
+        [Valor Impugnado], DESC,
+        DIM_IMOVEL[CIDADE], ASC
+    )
+RETURN
+    COALESCE(
+        MAXX(
+            RankingCidades,
+            [Valor Impugnado]
+        ),
+        0
+    )
+
+// ---------- Property history page (drill-through)
+Valor Impugnado (Histórico) =
+CALCULATE(
+    SUM(FATO_IPTU[VALOR]),
+    DIM_TIPO_VALOR[TIPO_VALOR] = "VR IMPUGNADO"
+)
+
+// Latest year present in the current filter
+Valor Impugnado Atual =
+VAR UltimoAno =
+    MAX(FATO_IPTU[ANO])
+RETURN
+CALCULATE(
+    [Valor Impugnado (Histórico)],
+    FATO_IPTU[ANO] = UltimoAno
+)
+
+Identificação Histórico IPTU =
+VAR Endereco =
+    SELECTEDVALUE(DIM_IMOVEL[ENDEREÇO DO IMÓVEL])
+
+VAR Matricula =
+    SELECTEDVALUE(DIM_IMOVEL[MATRÍCULA(S)])
+
+RETURN
+
+IF(
+      ISBLANK(Endereco),
+      "Histórico do Imóvel",
+      LEFT(Endereco,60)
+      & " | Mat.: "
+      & Matricula
+)
+
+// ---------- Notes (OBSERVAÇÕES) shown in a tooltip
+// Reads the free-text notes of the property in the current row.
+// UNICHAR(10) = line break inside the tooltip.
+Observação do Imóvel =
+VAR IndiceAtual =
+    SELECTEDVALUE(FATO_IPTU[ÍNDICE CADASTRAL])
+RETURN
+IF(
+    ISBLANK(IndiceAtual),
+    BLANK(),
+    CONCATENATEX(
+        FILTER(
+             IPTU_BASE,
+             IPTU_BASE[ÍNDICE CADASTRAL] = IndiceAtual
+        ),
+        IPTU_BASE[OBSERVAÇÕES],
+        UNICHAR(10)
+    )
+)
+
+// One sentence per line, easier to read in the tooltip
+Observação Tooltip =
+VAR Texto = [Observação do Imóvel]
+RETURN
+SUBSTITUTE(
+    Texto,
+    ". ",
+    "." & UNICHAR(10)
+)

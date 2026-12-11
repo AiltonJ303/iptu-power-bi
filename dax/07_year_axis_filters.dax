@@ -1,0 +1,82 @@
+// =============================================================================
+// 07 · Year-axis filters for the comparison chart
+// -----------------------------------------------------------------------------
+// "Measure as a filter": put the measure in the visual's filter pane with
+// "is 1". The chart then decides by itself which years to show.
+// If the user picks years in the DIM_ANO_COMPARACAO slicer (disconnected table),
+// the manual choice wins.
+// =============================================================================
+
+// Rolling window: current year + the 5 previous ones. Moves by itself every
+// January (in 2027 the chart shows 2022-2027).
+Exibir Janela 6 Anos =
+VAR AnoAtual = YEAR ( TODAY () )
+VAR AnoDoEixo = SELECTEDVALUE ( DIM_ANO[ANO] )
+VAR ExisteSelecaoManual = ISFILTERED ( DIM_ANO_COMPARACAO[ANO] )
+VAR AnoFoiSelecionado = AnoDoEixo IN VALUES ( DIM_ANO_COMPARACAO[ANO] )
+VAR DentroDaJanela = AnoDoEixo >= AnoAtual - 5 && AnoDoEixo <= AnoAtual
+RETURN
+    IF (
+         ExisteSelecaoManual,
+         IF ( AnoFoiSelecionado, 1, 0 ),
+         IF ( DentroDaJanela, 1, 0 )
+    )
+
+// Alternative: only years that have the three value types (assessed, paid AND
+// under appeal), so the chart never shows a year with missing bars.
+Exibir nos 2 Anos do Comparativo =
+VAR AnoDoEixo =
+    SELECTEDVALUE(DIM_ANO[ANO])
+
+VAR ExisteSelecaoManual =
+    ISFILTERED(DIM_ANO_COMPARACAO[ANO])
+
+VAR AnosSelecionados =
+    VALUES(DIM_ANO_COMPARACAO[ANO])
+
+VAR AnoFoiSelecionado =
+    AnoDoEixo IN AnosSelecionados
+
+VAR AnosComBaseCompleta =
+    FILTER(
+        ALL(DIM_ANO[ANO]),
+
+          VAR TemIntegral =
+              CALCULATE(
+                  COUNTROWS(FATO_IPTU),
+                  REMOVEFILTERS(DIM_TIPO_VALOR),
+                  REMOVEFILTERS(DIM_IMOVEL),
+                  FATO_IPTU[TIPO_VALOR] = "VR INTEGRAL"
+              )
+
+          VAR TemPago =
+              CALCULATE(
+                  COUNTROWS(FATO_IPTU),
+                  REMOVEFILTERS(DIM_TIPO_VALOR),
+                  REMOVEFILTERS(DIM_IMOVEL),
+                  FATO_IPTU[TIPO_VALOR] = "VR PAGO"
+              )
+
+          VAR TemImpugnado =
+              CALCULATE(
+                  COUNTROWS(FATO_IPTU),
+                  REMOVEFILTERS(DIM_TIPO_VALOR),
+                  REMOVEFILTERS(DIM_IMOVEL),
+                  FATO_IPTU[TIPO_VALOR] = "VR IMPUGNADO"
+              )
+
+          RETURN
+              TemIntegral > 0
+                  && TemPago > 0
+                  && TemImpugnado > 0
+    )
+
+VAR AnoTemBase =
+    AnoDoEixo IN AnosComBaseCompleta
+
+RETURN
+    IF(
+          ExisteSelecaoManual,
+          IF(AnoFoiSelecionado, 1, 0),
+          IF(AnoTemBase, 1, 0)
+    )
